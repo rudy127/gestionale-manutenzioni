@@ -1,0 +1,37 @@
+"use client";
+import {useEffect,useState} from "react";
+import {initializeApp,getApps} from "firebase/app";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,type User} from "firebase/auth";
+import {getFirestore,collection,query,orderBy,limit,onSnapshot,doc,updateDoc,type Timestamp} from "firebase/firestore";
+const firebaseConfig = {
+  apiKey: "AIzaSyDnduh9NKI2AqTn4rFC0kKTsIGCm6Ip7SY",
+  authDomain: "gestionale-rudy.firebaseapp.com",
+  projectId: "gestionale-rudy",
+  storageBucket: "gestionale-rudy.firebasestorage.app",
+  messagingSenderId: "679882450882",
+  appId: "1:679882450882:web:85857ff10ae54794a5585b",
+};
+const app=getApps()[0]||initializeApp(firebaseConfig);
+const db=getFirestore(app), auth=getAuth(app);
+type Call={id:string;callerPhone:string;summary:string;receivedAt?:Timestamp;status:string};
+type Client={id:string;name:string;phone:string};
+function normalize(value:string){const s=(value||"").replace(/[^0-9+]/g,"").replace(/^00/,"+");return s.startsWith("+39")?s.slice(3):s;}
+export default function SaraCalls(){
+ const [user,setUser]=useState<User|null>(null),[checking,setChecking]=useState(true),[loading,setLoading]=useState(true);
+ const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [calls,setCalls]=useState<Call[]>([]),[clients,setClients]=useState<Client[]>([]),[filter,setFilter]=useState("Da richiamare"),[search,setSearch]=useState(""),[busy,setBusy]=useState("");
+ useEffect(()=>onAuthStateChanged(auth,u=>{setUser(u);setChecking(false);setCalls([]);setClients([]);setError("");setLoading(true);}),[]);
+ useEffect(()=>{if(!user)return;const unsub=onSnapshot(query(collection(db,"sara_calls"),orderBy("receivedAt","desc"),limit(100)),snap=>{setCalls(snap.docs.map(d=>({...d.data(),id:d.id} as Call)));setLoading(false);},()=>{setError("Accesso alle chiamate non autorizzato o connessione non disponibile.");setLoading(false);});const uc=onSnapshot(collection(db,"clients"),snap=>setClients(snap.docs.map(d=>({...d.data(),id:d.id} as Client))),()=>setNotice("Anagrafiche non disponibili: verifica i numeri manualmente."));return()=>{unsub();uc();};},[user]);
+ const match=(phone:string)=>{const n=normalize(phone);return n?clients.filter(c=>normalize(c.phone)===n):[];};
+ const visible=calls.filter(c=>(filter==="Tutte"||c.status===filter)&&[c.callerPhone,c.summary,...match(c.callerPhone).map(x=>x.name)].join(" ").toLowerCase().includes(search.toLowerCase()));
+ async function changeStatus(id:string,status:string){setBusy(id);setNotice("");try{await updateDoc(doc(db,"sara_calls",id),{status});setNotice("Stato aggiornato.");}catch{setNotice("Impossibile salvare lo stato. Riprova.");}finally{setBusy("");}}
+ return <main className="min-h-screen bg-slate-100 text-slate-900"><header className="bg-[#142c43] px-4 py-5 text-white"><div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="rounded-xl bg-amber-400 p-3 font-black text-[#142c43]">RS</span><div className="font-bold">RS Impianti<p className="text-xs font-normal text-slate-300">Sara 2.0 · Gestionale</p></div></div><div className="flex gap-4 text-sm"><a href="/anteprima">Anteprima</a><a href="/">Clienti reali</a>{user&&<button onClick={()=>signOut(auth)}>Esci</button>}</div></div></header>
+ <section className="mx-auto max-w-4xl space-y-5 px-4 py-7"><div><p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Segreteria telefonica</p><h1 className="text-3xl font-bold">Chiamate reali</h1><p className="mt-1 text-slate-600">Archivio riservato delle richieste ricevute da Sara.</p></div>
+ {checking?<p>Verifica accesso…</p>:!user?<form className="max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-sm" onSubmit={async e=>{e.preventDefault();setError("");try{await signInWithEmailAndPassword(auth,email,password);setPassword("");}catch{setError("Accesso non riuscito: verifica email e password del gestionale.");}}}><h2 className="text-xl font-bold">Accedi al gestionale</h2><label className="block text-sm">Email<input className="mt-1 w-full rounded-lg border p-3" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm">Password<input className="mt-1 w-full rounded-lg border p-3" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="w-full rounded-lg bg-[#173b5b] p-3 font-bold text-white">Accedi</button>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}</form>:<>
+ <div className="grid gap-3 sm:grid-cols-3">{["Da richiamare","In lavorazione","Completata"].map(s=><button key={s} onClick={()=>setFilter(s)} className={"rounded-xl border bg-white p-4 text-left shadow-sm "+(filter===s?"border-blue-700":"border-slate-200")}><span className="text-sm text-slate-600">{s}</span><p className="text-3xl font-bold">{calls.filter(c=>c.status===s).length}</p></button>)}</div>
+ <div className="flex flex-wrap gap-2"><input className="min-w-0 flex-1 rounded-lg border bg-white p-3" aria-label="Cerca chiamate" placeholder="Cerca numero, cliente o richiesta" value={search} onChange={e=>setSearch(e.target.value)}/><select className="rounded-lg border bg-white p-3" aria-label="Stato" value={filter} onChange={e=>setFilter(e.target.value)}>{["Tutte","Da richiamare","In lavorazione","Completata"].map(s=><option key={s}>{s}</option>)}</select></div>
+ {notice&&<p role="status" className="rounded-lg bg-blue-50 p-3 text-sm">{notice}</p>}
+ {error?<p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{error}</p>:loading?<p>Caricamento richieste…</p>:visible.length===0?<div className="rounded-xl bg-white p-6 text-center"><h2 className="font-bold">Nessuna chiamata in questa vista</h2><p className="mt-1 text-sm text-slate-500">Le nuove chiamate appariranno qui quando la sincronizzazione sarà attiva.</p></div>:visible.map(c=>{const found=match(c.callerPhone),valid=/^\+?[0-9]{6,15}$/.test(c.callerPhone);return <article key={c.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs font-semibold text-slate-500">{c.receivedAt?.toDate().toLocaleString("it-IT",{timeZone:"Europe/Rome"})||"Data non disponibile"}</p><h2 className="mt-1 text-xl font-bold">{found.length===1?found[0].name:"Chiamante da identificare"}</h2><p className="text-sm text-slate-600">{c.callerPhone||"Numero non disponibile"}{found.length>1?" · Più anagrafiche compatibili":""}</p></div><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold">{c.status}</span></div><p className="my-4 whitespace-pre-wrap text-slate-700">{c.summary}</p><div className="flex flex-wrap gap-2">{valid&&<a href={"tel:"+c.callerPhone} className="rounded-lg bg-[#173b5b] px-4 py-3 font-semibold text-white">☎ Richiama</a>}<select disabled={busy===c.id} aria-label="Aggiorna stato chiamata" className="rounded-lg border px-3 py-2" value={c.status} onChange={e=>changeStatus(c.id,e.target.value)}>{["Da richiamare","In lavorazione","Completata"].map(s=><option key={s}>{s}</option>)}</select></div></article>})}
+ <p className="text-xs text-slate-500">Visualizzate al massimo le ultime 100 chiamate. Il tasto Richiama apre il telefono del dispositivo.</p></>}
+ </section></main>;
+}

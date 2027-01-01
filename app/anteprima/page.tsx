@@ -104,7 +104,7 @@ export default function Anteprima() {
   return <main className="rs-demo">
     <aside className="rs-sidebar">
       <div className="rs-brand"><span className="rs-mark">RS</span><div><strong>RS Impianti</strong><small>Gestionale operativo</small></div></div>
-      <nav aria-label="Navigazione">{sections.filter(s=>admin||s!=="Squadra").map(s=><button key={s} onClick={()=>go(s)} className={section===s?"current":""}><span aria-hidden="true">{({"Panoramica":"◫","Richieste Sara":"☎","Clienti":"◉","Agenda":"▦","Scadenze":"◷","Squadra":"♟","Preparazione":"▣"}[s])}</span>{s}{s==="Richieste Sara"&&openCount>0&&<b>{openCount}</b>}</button>)}<a className="rs-navlink" href="/anteprima/rapportini"><span aria-hidden="true">▤</span>Rapportini</a><a className="rs-navlink" href="/anteprima/promemoria"><span aria-hidden="true">◉</span>Promemoria</a></nav>
+      <nav aria-label="Navigazione">{sections.filter(s=>admin||s!=="Squadra").map(s=><button key={s} onClick={()=>go(s)} className={section===s?"current":""}><span aria-hidden="true">{({"Panoramica":"◫","Richieste Sara":"☎","Clienti":"◉","Agenda":"▦","Scadenze":"◷","Squadra":"♟","Preparazione":"▣"}[s])}</span>{s}{s==="Richieste Sara"&&openCount>0&&<b>{openCount}</b>}</button>)}<a className="rs-navlink" href="/anteprima/chiamate-reali"><span aria-hidden="true">☎</span>Chiamate reali</a><a className="rs-navlink" href="/anteprima/rapportini"><span aria-hidden="true">▤</span>Rapportini</a><a className="rs-navlink" href="/anteprima/promemoria"><span aria-hidden="true">◉</span>Promemoria</a></nav>
       <div className="rs-sidefoot"><span className="rs-dot"/> Ambiente dimostrativo<br/><small>Nessun dato reale collegato</small></div>
     </aside>
     <div className="rs-shell">
