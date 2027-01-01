@@ -1,0 +1,49 @@
+"use client";
+import { useState } from "react";
+import { createReportWord, fieldLabels, reportFilename, type ReportFields } from "./export";
+
+const initial:ReportFields={customer:"",phone:"",address:"",date:new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Rome"}),technician:"Rudy Scopel",equipment:"",work:"",materials:"",hours:"",notes:""};
+export default function Rapportini(){
+ const [fields,setFields]=useState(initial);
+ const [message,setMessage]=useState("");
+ const [busy,setBusy]=useState(false);
+ const set=(key:keyof ReportFields,value:string)=>setFields(f=>({...f,[key]:value}));
+ const ready=!!fields.customer.trim()&&!!fields.work.trim()&&!!fields.date;
+ function downloadWord(){
+   if(!ready)return;
+   try{const bytes=createReportWord(fields);const blob=new Blob([bytes.buffer as ArrayBuffer],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=reportFilename(fields.customer,fields.date)+".docx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);setMessage("Rapportino Word generato.");}catch{setMessage("Impossibile creare il documento Word.");}
+ }
+ async function downloadPdf(){
+   if(!ready)return;setBusy(true);setMessage("");
+   try{const {jsPDF}=await import("jspdf"); const pdf=new jsPDF({unit:"mm",format:"a4"});const margin=18,width=174;let y=21;
+   const header=()=>{pdf.setFillColor(23,51,76);pdf.rect(0,0,210,8,"F");pdf.setFont("helvetica","bold");pdf.setTextColor(23,51,76);pdf.setFontSize(19);pdf.text("RUDY SCOPÈL IMPIANTI",margin,20);pdf.setFont("helvetica","normal");pdf.setFontSize(10);pdf.text("Impianti idraulici · Condizionamento · Refrigerazione",margin,26);pdf.setDrawColor(224,177,73);pdf.setLineWidth(0.7);pdf.line(margin,30,192,30);y=39;};header();
+   const ensure=(space:number)=>{if(y+space>276){pdf.addPage();header();}};
+   pdf.setFont("helvetica","bold");pdf.setFontSize(15);pdf.text("RAPPORTO DI INTERVENTO",margin,y);y+=10;
+   for(const [key,label] of fieldLabels){ensure(16);pdf.setFont("helvetica","bold");pdf.setFontSize(10);pdf.setTextColor(40,96,143);pdf.text(label,margin,y);y+=5;pdf.setFont("helvetica","normal");pdf.setTextColor(35,54,77);pdf.setFontSize(11);for(const line of pdf.splitTextToSize(fields[key]||"-",width) as string[]){ensure(6);pdf.text(line,margin,y);y+=5.5;}y+=4;}
+   ensure(19);pdf.setDrawColor(140,155,167);pdf.line(margin,y+7,93,y+7);pdf.line(115,y+7,192,y+7);pdf.setFontSize(9);pdf.text("Firma tecnico",margin,y+12);pdf.text("Firma cliente",115,y+12);
+   for(let n=1;n<=pdf.getNumberOfPages();n++){pdf.setPage(n);pdf.setFontSize(8);pdf.setTextColor(112,126,140);pdf.text("Rapporto di intervento · "+fields.date,margin,288);pdf.text(n+" / "+pdf.getNumberOfPages(),192,288,{align:"right"});}
+   pdf.save(reportFilename(fields.customer,fields.date)+".pdf");setMessage("Rapportino PDF generato.");}catch{setMessage("Impossibile creare il PDF. Riprova.");}finally{setBusy(false);}
+ }
+ return <main className="min-h-screen bg-[#f3f5f8] text-[#23364d] p-4 md:p-8">
+  <div className="max-w-6xl mx-auto">
+   <header className="flex items-start justify-between gap-4 mb-6"><div><a className="text-sm font-bold text-[#205a93]" href="/anteprima">← Torna al gestionale</a><h1 className="text-3xl font-bold mt-2">Rapportini d'intervento</h1><p className="text-sm text-[#667587] mt-1">Compila il rapporto e scaricalo in PDF o Word.</p></div><span className="bg-[#17334c] text-white rounded-xl p-3 font-bold">RS</span></header>
+   <div className="bg-[#e8eff7] p-3 rounded-lg text-sm mb-5">Modalità anteprima: il documento viene generato sul dispositivo. I dati non vengono memorizzati nel database.</div>
+   <div className="grid gap-5 lg:grid-cols-2 items-start">
+   <section className="bg-white border border-[#dce4ed] rounded-xl p-5 space-y-4">
+    <h2 className="text-lg font-bold">Dati dell'intervento</h2>
+    <div className="grid gap-3 sm:grid-cols-2">{fieldLabels.filter(([k])=>!["work","materials","notes"].includes(k)).map(([key,label])=><label key={key} className="flex flex-col gap-1 text-sm font-medium">{label}{key==="customer"?" *":""}<input className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" type={key==="date"?"date":key==="phone"?"tel":"text"} required={key==="customer"||key==="date"} value={fields[key]} onChange={e=>set(key,e.target.value)}/></label>)}</div>
+    {fieldLabels.filter(([k])=>["work","materials","notes"].includes(k)).map(([key,label])=><label key={key} className="flex flex-col gap-1 text-sm font-medium">{label}{key==="work"?" *":""}<textarea className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" rows={key==="work"?5:3} required={key==="work"} value={fields[key]} onChange={e=>set(key,e.target.value)} placeholder={key==="work"?"Descrivi le attività eseguite e l'esito delle verifiche":""}/></label>)}
+    <p className="text-xs text-[#667587]">* Cliente, data e lavori eseguiti sono obbligatori.</p>
+    <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg px-4 py-3 bg-[#205a93] text-white font-bold disabled:opacity-40" disabled={!ready||busy} onClick={downloadPdf}>{busy?"Generazione…":"Scarica PDF"}</button><button type="button" className="rounded-lg px-4 py-3 bg-white text-[#205a93] border border-[#205a93] font-bold disabled:opacity-40" disabled={!ready} onClick={downloadWord}>Scarica Word (.docx)</button></div>
+    {message&&<p role="status" className="text-sm bg-[#e6f4eb] p-2 rounded">{message}</p>}
+   </section>
+   <section className="bg-white border border-[#dce4ed] rounded-xl p-6 md:p-8 shadow-sm">
+    <div className="border-b-2 border-[#dfb149] pb-4"><h2 className="text-xl font-bold text-[#17334c]">RUDY SCOPÈL IMPIANTI</h2><p className="text-xs mt-1">Impianti idraulici · Condizionamento · Refrigerazione</p></div>
+    <h3 className="text-xl font-bold mt-6 mb-4">Rapporto di intervento</h3>
+    <dl className="space-y-3">{fieldLabels.map(([key,label])=><div key={key}><dt className="text-xs font-bold text-[#28608f]">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words mt-1">{fields[key]||"—"}</dd></div>)}</dl>
+    <div className="grid grid-cols-2 gap-6 mt-12 text-xs"><div className="border-t border-[#9aabb9] pt-2">Firma tecnico</div><div className="border-t border-[#9aabb9] pt-2">Firma cliente</div></div>
+   </section>
+   </div>
+  </div>
+ </main>
+}
