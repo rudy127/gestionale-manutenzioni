@@ -1,7 +1,7 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Gestionale Manutenzioni",
+  title: "Rudy Scopel · Gestionale",
   description: "Gestione clienti e manutenzioni",
 };
 
@@ -18,7 +18,7 @@ export default function RootLayout({
 
         <meta name="theme-color" content="#111827" />
 
-        <link rel="apple-touch-icon" href="/icon-192.png" />
+        <link rel="apple-touch-icon" href="/rudy-icon-192.png" />
 
         <meta name="mobile-web-app-capable" content="yes" />
 
