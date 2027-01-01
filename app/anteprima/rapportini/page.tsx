@@ -1,17 +1,33 @@
 "use client";
-import { useState } from "react";
-import { createReportWord, fieldLabels, reportFilename, type ReportFields } from "./export";
+import { useRef, useState, type PointerEvent } from "react";
+import { createReportWord, fieldLabels, reportFilename, type ReportFields, type ReportSignature } from "./export";
 
 const initial:ReportFields={customer:"",phone:"",address:"",date:new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Rome"}),technician:"Rudy Scopel",equipment:"",work:"",materials:"",hours:"",notes:""};
+function SignaturePad({onChange}:{onChange:(png:string)=>void}){
+ const ref=useRef<HTMLCanvasElement>(null);
+ const active=useRef<number|null>(null);
+ const last=useRef({x:0,y:0});
+ function point(e:PointerEvent<HTMLCanvasElement>){const rect=e.currentTarget.getBoundingClientRect();return {x:(e.clientX-rect.left)*e.currentTarget.width/rect.width,y:(e.clientY-rect.top)*e.currentTarget.height/rect.height};}
+ function down(e:PointerEvent<HTMLCanvasElement>){if(active.current!==null||e.button!==0)return;const canvas=e.currentTarget,ctx=canvas.getContext("2d");if(!ctx)return;active.current=e.pointerId;canvas.setPointerCapture(e.pointerId);last.current=point(e);ctx.fillStyle="#17334c";ctx.beginPath();ctx.arc(last.current.x,last.current.y,2.4,0,Math.PI*2);ctx.fill();}
+ function move(e:PointerEvent<HTMLCanvasElement>){if(active.current!==e.pointerId)return;const ctx=e.currentTarget.getContext("2d");if(!ctx)return;const p=point(e);ctx.strokeStyle="#17334c";ctx.lineWidth=4;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(last.current.x,last.current.y);ctx.lineTo(p.x,p.y);ctx.stroke();last.current=p;}
+ function end(e:PointerEvent<HTMLCanvasElement>){if(active.current!==e.pointerId)return;active.current=null;onChange(e.currentTarget.toDataURL("image/png"));}
+ function clear(){const c=ref.current;if(c)c.getContext("2d")?.clearRect(0,0,c.width,c.height);active.current=null;onChange("");}
+ return <div><canvas ref={ref} width={800} height={260} aria-label="Area firma cliente" className="w-full border-2 border-dashed border-[#9aabb9] rounded-lg bg-white touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}/><button type="button" className="mt-2 text-sm font-bold text-[#205a93]" onClick={clear}>Cancella firma</button></div>;
+}
 export default function Rapportini(){
  const [fields,setFields]=useState(initial);
  const [message,setMessage]=useState("");
  const [busy,setBusy]=useState(false);
- const set=(key:keyof ReportFields,value:string)=>setFields(f=>({...f,[key]:value}));
+ const [signer,setSigner]=useState("");
+ const [ink,setInk]=useState("");
+ const [signature,setSignature]=useState<ReportSignature|null>(null);
+ const [padKey,setPadKey]=useState(0);
+ const invalidate=()=>{setSignature(null);setInk("");setPadKey(k=>k+1);};
+ const set=(key:keyof ReportFields,value:string)=>{setFields(f=>({...f,[key]:value}));invalidate();};
  const ready=!!fields.customer.trim()&&!!fields.work.trim()&&!!fields.date;
  function downloadWord(){
    if(!ready)return;
-   try{const bytes=createReportWord(fields);const blob=new Blob([bytes.buffer as ArrayBuffer],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=reportFilename(fields.customer,fields.date)+".docx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);setMessage("Rapportino Word generato.");}catch{setMessage("Impossibile creare il documento Word.");}
+   try{const bytes=createReportWord(fields,signature);const blob=new Blob([bytes.buffer as ArrayBuffer],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=reportFilename(fields.customer,fields.date)+".docx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);setMessage("Rapportino Word generato.");}catch{setMessage("Impossibile creare il documento Word.");}
  }
  async function downloadPdf(){
    if(!ready)return;setBusy(true);setMessage("");
@@ -20,7 +36,8 @@ export default function Rapportini(){
    const ensure=(space:number)=>{if(y+space>276){pdf.addPage();header();}};
    pdf.setFont("helvetica","bold");pdf.setFontSize(15);pdf.text("RAPPORTO DI INTERVENTO",margin,y);y+=10;
    for(const [key,label] of fieldLabels){ensure(16);pdf.setFont("helvetica","bold");pdf.setFontSize(10);pdf.setTextColor(40,96,143);pdf.text(label,margin,y);y+=5;pdf.setFont("helvetica","normal");pdf.setTextColor(35,54,77);pdf.setFontSize(11);for(const line of pdf.splitTextToSize(fields[key]||"-",width) as string[]){ensure(6);pdf.text(line,margin,y);y+=5.5;}y+=4;}
-   ensure(19);pdf.setDrawColor(140,155,167);pdf.line(margin,y+7,93,y+7);pdf.line(115,y+7,192,y+7);pdf.setFontSize(9);pdf.text("Firma tecnico",margin,y+12);pdf.text("Firma cliente",115,y+12);
+   ensure(55);pdf.setFontSize(10);pdf.setTextColor(35,54,77);pdf.text("Firma tecnico",margin,y);pdf.text("Firma cliente",115,y);pdf.setDrawColor(140,155,167);pdf.line(margin,y+27,93,y+27);pdf.line(115,y+27,192,y+27);
+   if(signature){pdf.addImage(signature.png,"PNG",115,y+2,76,24.7);pdf.setFontSize(9);for(const line of pdf.splitTextToSize(signature.name+" · "+signature.signedAt,76) as string[]){y+=4.5;pdf.text(line,115,y+28);}}else{pdf.text("Non firmato",115,y+34);}
    for(let n=1;n<=pdf.getNumberOfPages();n++){pdf.setPage(n);pdf.setFontSize(8);pdf.setTextColor(112,126,140);pdf.text("Rapporto di intervento · "+fields.date,margin,288);pdf.text(n+" / "+pdf.getNumberOfPages(),192,288,{align:"right"});}
    pdf.save(reportFilename(fields.customer,fields.date)+".pdf");setMessage("Rapportino PDF generato.");}catch{setMessage("Impossibile creare il PDF. Riprova.");}finally{setBusy(false);}
  }
@@ -34,6 +51,10 @@ export default function Rapportini(){
     <div className="grid gap-3 sm:grid-cols-2">{fieldLabels.filter(([k])=>!["work","materials","notes"].includes(k)).map(([key,label])=><label key={key} className="flex flex-col gap-1 text-sm font-medium">{label}{key==="customer"?" *":""}<input className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" type={key==="date"?"date":key==="phone"?"tel":"text"} required={key==="customer"||key==="date"} value={fields[key]} onChange={e=>set(key,e.target.value)}/></label>)}</div>
     {fieldLabels.filter(([k])=>["work","materials","notes"].includes(k)).map(([key,label])=><label key={key} className="flex flex-col gap-1 text-sm font-medium">{label}{key==="work"?" *":""}<textarea className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" rows={key==="work"?5:3} required={key==="work"} value={fields[key]} onChange={e=>set(key,e.target.value)} placeholder={key==="work"?"Descrivi le attività eseguite e l'esito delle verifiche":""}/></label>)}
     <p className="text-xs text-[#667587]">* Cliente, data e lavori eseguiti sono obbligatori.</p>
+    <div className="border-t border-[#dce4ed] pt-4 space-y-3"><h2 className="text-lg font-bold">Firma del cliente</h2><p className="text-sm text-[#667587]">Fai leggere il rapportino al cliente. Poi chiedigli di inserire il nome e firmare sullo schermo per presa visione dei lavori descritti.</p>
+    <label className="flex flex-col gap-1 text-sm font-medium">Nome del firmatario<input className="border border-[#d3dce6] rounded-lg p-2.5" maxLength={100} value={signer} onChange={e=>{setSigner(e.target.value);invalidate();}}/></label>
+    {signature?<div className="bg-[#e6f4eb] rounded-lg p-3 text-sm"><strong>✓ Firma acquisita</strong><p>{signature.name} · {signature.signedAt}</p><button className="font-bold text-[#205a93] mt-2" onClick={invalidate}>Rifai firma</button></div>:<><SignaturePad key={padKey} onChange={setInk}/><button type="button" disabled={!ready||!signer.trim()||!ink} className="rounded-lg px-4 py-3 bg-[#205a93] text-white font-bold disabled:opacity-40" onClick={()=>setSignature({png:ink,name:signer.trim(),signedAt:new Date().toLocaleString("it-IT",{timeZone:"Europe/Rome"})})}>Conferma firma cliente</button></>}
+    <p className="text-xs text-[#667587]">Firma grafica per presa visione, non firma digitale qualificata. Se modifichi il rapporto occorre firmare nuovamente. L’orario è quello del dispositivo.</p></div>
     <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg px-4 py-3 bg-[#205a93] text-white font-bold disabled:opacity-40" disabled={!ready||busy} onClick={downloadPdf}>{busy?"Generazione…":"Scarica PDF"}</button><button type="button" className="rounded-lg px-4 py-3 bg-white text-[#205a93] border border-[#205a93] font-bold disabled:opacity-40" disabled={!ready} onClick={downloadWord}>Scarica Word (.docx)</button></div>
     {message&&<p role="status" className="text-sm bg-[#e6f4eb] p-2 rounded">{message}</p>}
    </section>
@@ -41,7 +62,7 @@ export default function Rapportini(){
     <div className="border-b-2 border-[#dfb149] pb-4"><h2 className="text-xl font-bold text-[#17334c]">RUDY SCOPÈL IMPIANTI</h2><p className="text-xs mt-1">Impianti idraulici · Condizionamento · Refrigerazione</p></div>
     <h3 className="text-xl font-bold mt-6 mb-4">Rapporto di intervento</h3>
     <dl className="space-y-3">{fieldLabels.map(([key,label])=><div key={key}><dt className="text-xs font-bold text-[#28608f]">{label}</dt><dd className="text-sm whitespace-pre-wrap break-words mt-1">{fields[key]||"—"}</dd></div>)}</dl>
-    <div className="grid grid-cols-2 gap-6 mt-12 text-xs"><div className="border-t border-[#9aabb9] pt-2">Firma tecnico</div><div className="border-t border-[#9aabb9] pt-2">Firma cliente</div></div>
+    <div className="grid grid-cols-2 gap-6 mt-12 text-xs"><div className="border-t border-[#9aabb9] pt-2">Firma tecnico</div><div className="border-t border-[#9aabb9] pt-2">Firma cliente{signature?<><img src={signature.png} alt="Firma cliente acquisita" className="w-full"/><p>{signature.name} · {signature.signedAt}</p></>:<p className="text-[#667587]">Non firmato</p>}</div></div>
    </section>
    </div>
   </div>
