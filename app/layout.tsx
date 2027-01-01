@@ -14,11 +14,11 @@ export default function RootLayout({
     <html lang="it">
       <head>
 
-        <link rel="manifest" href="/manifest.json" />
+        <link rel="manifest" href="/manifest.json?v=2" crossOrigin="use-credentials" />
 
         <meta name="theme-color" content="#111827" />
 
-        <link rel="apple-touch-icon" href="/rudy-icon-192.png" />
+        <link rel="apple-touch-icon" href="/rudy-icon-192.png?v=2" />
 
         <meta name="mobile-web-app-capable" content="yes" />
 
