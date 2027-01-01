@@ -1,5 +1,7 @@
 "use client";
 import { useRef, useState, type PointerEvent } from "react";
+import VoiceInput,{appendDictation} from "../VoiceInput";
+import {organizeReport,type VoiceFields} from "./organize";
 import { createReportWord, fieldLabels, reportFilename, type ReportFields, type ReportSignature } from "./export";
 
 const initial:ReportFields={customer:"",phone:"",address:"",date:new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Rome"}),technician:"Rudy Scopel",equipment:"",work:"",materials:"",hours:"",notes:""};
@@ -22,8 +24,11 @@ export default function Rapportini(){
  const [ink,setInk]=useState("");
  const [signature,setSignature]=useState<ReportSignature|null>(null);
  const [padKey,setPadKey]=useState(0);
+ const [transcript,setTranscript]=useState("");
+ const [proposal,setProposal]=useState<VoiceFields|null>(null);
  const invalidate=()=>{setSignature(null);setInk("");setPadKey(k=>k+1);};
  const set=(key:keyof ReportFields,value:string)=>{setFields(f=>({...f,[key]:value}));invalidate();};
+ function applyProposal(){if(!proposal)return;setFields(f=>{const next={...f};for(const k of Object.keys(proposal) as (keyof VoiceFields)[]){const value=proposal[k];if(value?.trim())next[k]=appendDictation(f[k],value);}return next;});invalidate();setProposal(null);setTranscript("");setMessage("Dettatura aggiunta. Verifica i dati prima della firma.");}
  const ready=!!fields.customer.trim()&&!!fields.work.trim()&&!!fields.date;
  function downloadWord(){
    if(!ready)return;
@@ -48,8 +53,9 @@ export default function Rapportini(){
    <div className="grid gap-5 lg:grid-cols-2 items-start">
    <section className="bg-white border border-[#dce4ed] rounded-xl p-5 space-y-4">
     <h2 className="text-lg font-bold">Dati dell'intervento</h2>
+    <div className="rounded-xl border border-[#bfd5ea] bg-[#edf5fc] p-3 space-y-3"><h3 className="font-bold text-lg text-[#17334c]">Detta il rapportino</h3><p className="text-sm">Parla liberamente oppure pronuncia i campi: “Impianto: caldaia. Lavori eseguiti: pulizia. Materiali: guarnizione. Tempo impiegato: un’ora e mezza. Note: ricontrollare.”</p><VoiceInput label="Detta rapportino" onInsert={v=>{setTranscript(t=>appendDictation(t,v));setProposal(null);}}/><textarea aria-label="Trascrizione completa" rows={4} className="w-full border rounded-lg bg-white p-2" value={transcript} onChange={e=>{setTranscript(e.target.value);setProposal(null);}} placeholder="Trascrizione completa del rapportino"/><button type="button" className="rounded-lg bg-[#205a93] px-4 py-2 font-bold text-white disabled:opacity-40" disabled={!transcript.trim()} onClick={()=>setProposal(organizeReport(transcript))}>Organizza nei campi</button>{proposal&&<div className="bg-white rounded-lg p-3 space-y-2"><strong>Bozza da verificare</strong><p className="text-xs">La suddivisione riconosce le intestazioni pronunciate; non aggiunge informazioni. Il testo verrà aggiunto ai campi esistenti, senza sovrascriverli.</p>{fieldLabels.filter(([k])=>k in proposal).map(([k,label])=><label key={k} className="block text-sm font-medium">{label}<textarea className="w-full border rounded-lg p-2" rows={3} value={proposal[k as keyof VoiceFields]||""} onChange={e=>setProposal(prev=>({...prev,[k]:e.target.value}))}/></label>)}<button type="button" className="rounded-lg bg-[#205a93] px-4 py-2 font-bold text-white" onClick={applyProposal}>Aggiungi al rapportino</button></div>}</div>
     <div className="grid gap-3 sm:grid-cols-2">{fieldLabels.filter(([k])=>!["work","materials","notes"].includes(k)).map(([key,label])=><label key={key} className="flex flex-col gap-1 text-sm font-medium">{label}{key==="customer"?" *":""}<input className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" type={key==="date"?"date":key==="phone"?"tel":"text"} required={key==="customer"||key==="date"} value={fields[key]} onChange={e=>set(key,e.target.value)}/></label>)}</div>
-    {fieldLabels.filter(([k])=>["work","materials","notes"].includes(k)).map(([key,label])=><label key={key} className="flex flex-col gap-1 text-sm font-medium">{label}{key==="work"?" *":""}<textarea className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" rows={key==="work"?5:3} required={key==="work"} value={fields[key]} onChange={e=>set(key,e.target.value)} placeholder={key==="work"?"Descrivi le attività eseguite e l'esito delle verifiche":""}/></label>)}
+    {fieldLabels.filter(([k])=>["work","materials","notes"].includes(k)).map(([key,label])=><div key={key}><label className="flex flex-col gap-1 text-sm font-medium">{label}{key==="work"?" *":""}<textarea className="border border-[#d3dce6] rounded-lg p-2.5 bg-white text-[#23364d]" rows={key==="work"?5:3} required={key==="work"} value={fields[key]} onChange={e=>set(key,e.target.value)} placeholder={key==="work"?"Descrivi le attività eseguite e l'esito delle verifiche":""}/></label><VoiceInput label={"Detta "+label.toLowerCase()} onInsert={v=>{setFields(f=>({...f,[key]:appendDictation(f[key],v)}));invalidate();}}/></div>)}
     <p className="text-xs text-[#667587]">* Cliente, data e lavori eseguiti sono obbligatori.</p>
     <div className="border-t border-[#dce4ed] pt-4 space-y-3"><h2 className="text-lg font-bold">Firma del cliente</h2><p className="text-sm text-[#667587]">Fai leggere il rapportino al cliente. Poi chiedigli di inserire il nome e firmare sullo schermo per presa visione dei lavori descritti.</p>
     <label className="flex flex-col gap-1 text-sm font-medium">Nome del firmatario<input className="border border-[#d3dce6] rounded-lg p-2.5" maxLength={100} value={signer} onChange={e=>{setSigner(e.target.value);invalidate();}}/></label>
