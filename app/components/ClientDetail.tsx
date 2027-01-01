@@ -36,6 +36,8 @@ history?:HistoryEntry[]
 export default function ClientDetail({user,clientId,goBack}:Props){
 
 const [client,setClient]=useState<Client|null>(null)
+const [deleting,setDeleting]=useState(false)
+const [deleteError,setDeleteError]=useState("")
 
 const [name,setName]=useState("")
 const [phone,setPhone]=useState("")
@@ -180,13 +182,19 @@ pdf.save(`intervento-${name}.pdf`)
 
 const deleteClient=async()=>{
 
-if(!client) return
+if(!client || deleting) return
 
-if(!confirm("Eliminare cliente?")) return
+if(!confirm("Eliminare definitivamente "+client.name+" dall’anagrafica reale?")) return
 
-await deleteDoc(doc(db,"clients",client.id))
-
-goBack()
+setDeleting(true)
+setDeleteError("")
+try {
+  await deleteDoc(doc(db,"clients",client.id))
+  goBack()
+} catch {
+  setDeleteError("Cliente non eliminato. Verifica la connessione e i permessi del gestionale, poi riprova.")
+  setDeleting(false)
+}
 
 }
 
@@ -333,10 +341,12 @@ className="bg-orange-600 text-white p-2 rounded w-full"
 
 <button
 onClick={deleteClient}
-className="bg-red-700 text-white p-2 rounded w-full"
+disabled={deleting}
+className="bg-red-700 text-white p-2 rounded w-full disabled:opacity-50"
 >
-Elimina cliente
+{deleting?"Eliminazione…":"Elimina cliente"}
 </button>
+{deleteError&&<p role="alert" className="text-red-700">{deleteError}</p>}
 
 </div>
 
