@@ -52,7 +52,8 @@ export default function Home() {
   useEffect(() => {
 
     const params = new URLSearchParams(window.location.search);
-    const phone = params.get("phone");
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const phone = fragment.get("phone") || params.get("phone");
 
     if (phone) setPhoneParam(phone);
 
@@ -91,6 +92,8 @@ export default function Home() {
 
         <input
           className="border p-2"
+          type="email"
+          autoComplete="username"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -98,6 +101,7 @@ export default function Home() {
 
         <input
           type="password"
+          autoComplete="current-password"
           className="border p-2"
           placeholder="Password"
           value={password}

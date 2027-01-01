@@ -141,7 +141,7 @@ export default function DashboardMain({
     <div className="p-4 space-y-4 max-w-6xl mx-auto">
 
       <div className="flex justify-between items-center">
-        <h1 className="text-xl font-bold">Gestionale Clienti</h1>
+        <h1 className="text-xl font-bold">RS Impianti · Gestionale</h1>
 
         <button
           onClick={logout}
@@ -150,6 +150,8 @@ export default function DashboardMain({
           Logout
         </button>
       </div>
+
+      <a className="block rounded-lg bg-blue-900 p-4 text-center font-bold text-white" href="/chiamate">Chiamate e richieste Sara 2.0</a>
 
       <div className="grid grid-cols-3 gap-3">
 
